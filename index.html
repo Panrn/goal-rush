@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GOAL RUSH · Your Matchday Football Trivia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/styles.css?v=2" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="topbar" role="banner">
+        <div class="topbar-left">
+          <button id="brand-btn" class="brand-pill" type="button" aria-label="Go to Goal Rush home">
+            <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
+            <span class="brand-word">GOAL RUSH</span>
+          </button>
+          <span id="daily-badge" class="streak-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+            <span id="daily-badge-text">MATCH #1</span>
+          </span>
+        </div>
+
+        <div class="topbar-right">
+          <button id="coins-pill" class="coin-pill" type="button" aria-label="Open Pack Shop">
+            <span class="material-symbols-outlined" aria-hidden="true">monetization_on</span>
+            <span id="coins-count">300</span>
+          </button>
+          <button id="sound-toggle" class="pill-btn" type="button" aria-label="Toggle arcade sound" aria-pressed="true">
+            <span id="sound-icon" class="material-symbols-outlined" aria-hidden="true">volume_up</span>
+            <span id="sound-label">SFX</span>
+          </button>
+          <button id="menu-btn" class="avatar-btn" type="button" aria-label="Open Clubhouse menu and settings">
+            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+          </button>
+        </div>
+      </header>
+
+      <section id="pitch-stage-wrap" class="pitch-stage-wrap" aria-label="Live penalty shootout pitch">
+        <div class="pitch-stage-card">
+          <canvas id="stadium-canvas" aria-hidden="true"></canvas>
+          <div id="pitch-stage-caption" class="pitch-caption-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
+            <span id="pitch-striker-label">Alex Striker #9 · Redford Athletic</span>
+          </div>
+        </div>
+      </section>
+
+      <main id="main-content" class="main-stage" tabindex="-1"></main>
+
+      <nav class="floating-dock-wrap" aria-label="Primary navigation">
+        <div class="floating-dock">
+          <button class="dock-tab" data-tab="shop" type="button">
+            <span class="material-symbols-outlined" aria-hidden="true">shopping_bag</span>
+            <span>SHOP</span>
+          </button>
+          <button class="dock-tab is-active" data-tab="play" type="button">
+            <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
+            <span>PLAY</span>
+          </button>
+          <button class="dock-tab" data-tab="cards" type="button">
+            <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+            <span>SQUAD</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+    <dialog id="modal-dialog" class="neo-dialog" aria-modal="true">
+      <div class="dialog-header">
+        <h2 id="dialog-title" class="dialog-title">CLUBHOUSE</h2>
+        <button id="dialog-close" class="pill-btn" type="button" aria-label="Close modal">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div id="dialog-body" class="dialog-body"></div>
+    </dialog>
+
+    <script type="module" src="./js/app.js?v=5"></script>
+  </body>
+</html>

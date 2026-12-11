@@ -16,19 +16,19 @@ import { createInitialSave, loadSaveState, persistSaveState } from './engine/sto
 import { StadiumCanvasEngine } from './canvas/stadium.js?v=3';
 
 const PACK_DEFS = {
-  bronze: { id: 'bronze', name: 'BRONZE PACK', cost: 250, count: 3, bg: '#fff3de', odds: '70% Bronze · 25% Silver · 5% Gold', weights: { bronze: 70, silver: 25, gold: 5, legend: 0 } },
-  silver: { id: 'silver', name: 'SILVER PACK', cost: 600, count: 3, bg: '#e6f4fb', odds: '25% Bronze · 55% Silver · 17% Gold · 3% Legend', weights: { bronze: 25, silver: 55, gold: 17, legend: 3 } },
-  gold: { id: 'gold', name: 'GOLD PACK', cost: 1200, count: 3, bg: '#e3f7b0', odds: '35% Silver · 52% Gold · 13% Legend', weights: { bronze: 0, silver: 35, gold: 52, legend: 13 } },
-  legend: { id: 'legend', name: 'LEGEND PACK', cost: 3500, count: 3, bg: '#ffd2f4', odds: '1 Guaranteed Legend + 2 Gold/Legend Cards', weights: { bronze: 0, silver: 0, gold: 65, legend: 35 }, guaranteedLegend: true },
+  bronze: { id: 'bronze', name: 'BRONZE PACK', cost: 250, count: 3, odds: '70% Bronze · 25% Silver · 5% Gold', weights: { bronze: 70, silver: 25, gold: 5, legend: 0 } },
+  silver: { id: 'silver', name: 'SILVER PACK', cost: 600, count: 3, odds: '25% Bronze · 55% Silver · 17% Gold · 3% Legend', weights: { bronze: 25, silver: 55, gold: 17, legend: 3 } },
+  gold: { id: 'gold', name: 'GOLD PACK', cost: 1200, count: 3, odds: '35% Silver · 52% Gold · 13% Legend', weights: { bronze: 0, silver: 35, gold: 52, legend: 13 } },
+  legend: { id: 'legend', name: 'LEGEND PACK', cost: 3500, count: 3, odds: '1 Guaranteed Legend + 2 Gold/Legend Cards', weights: { bronze: 0, silver: 0, gold: 65, legend: 35 }, guaranteedLegend: true },
 };
 
 const WHEEL_SEGMENTS = [
-  { label: '+100 C', coins: 100, color: '#C5E86C' },
-  { label: '+250 C', coins: 250, color: '#87CEEB' },
-  { label: 'BRONZE', pack: 'bronze', color: '#FFCC80' },
-  { label: '+150 C', coins: 150, color: '#A98DF2' },
-  { label: '+500 C', coins: 500, color: '#FF9EE5' },
-  { label: 'SILVER', pack: 'silver', color: '#F77F5B' },
+  { label: '+100 C', coins: 100, color: '#2EE59D' },
+  { label: '+250 C', coins: 250, color: '#6B7BFF' },
+  { label: 'BRONZE', pack: 'bronze', color: '#FFE600' },
+  { label: '+150 C', coins: 150, color: '#FFB3D9' },
+  { label: '+500 C', coins: 500, color: '#FF3399' },
+  { label: 'SILVER', pack: 'silver', color: '#87CEEB' },
 ];
 
 const state = {
@@ -39,6 +39,7 @@ const state = {
   cardsSubtab: 'strikers',
   clubFilter: 'all',
   modalTab: 'pass',
+  marqueePaused: false,
   wheelRotation: 0,
   wheelSpinning: false,
   match: null,
@@ -47,13 +48,14 @@ const state = {
 
 const els = {
   canvas: document.getElementById('stadium-canvas'),
-  pitchStageWrap: document.getElementById('pitch-stage-wrap'),
-  pitchStrikerLabel: document.getElementById('pitch-striker-label'),
+  canvasPool: document.getElementById('canvas-pool'),
   main: document.getElementById('main-content'),
-  dailyBadgeText: document.getElementById('daily-badge-text'),
+  hudXpText: document.getElementById('hud-xp-text'),
+  hudXpFill: document.getElementById('hud-xp-fill'),
+  hudPlayerName: document.getElementById('hud-player-name'),
+  dailyBadge: document.getElementById('daily-badge'),
   coinsCount: document.getElementById('coins-count'),
   soundToggle: document.getElementById('sound-toggle'),
-  soundIcon: document.getElementById('sound-icon'),
   soundLabel: document.getElementById('sound-label'),
   menuBtn: document.getElementById('menu-btn'),
   brandBtn: document.getElementById('brand-btn'),
@@ -82,31 +84,87 @@ function showToast(title, message) {
   node.className = 'toast';
   node.innerHTML = `<span class="toast-title">${escapeHtml(title)}</span><span>${escapeHtml(message)}</span>`;
   els.toastStack.appendChild(node);
-  setTimeout(() => {
-    node.remove();
-  }, 3400);
+  setTimeout(() => node.remove(), 3400);
+}
+
+function mountCanvasIntoSlot() {
+  const slot = document.getElementById('ds-canvas-slot');
+  if (slot) {
+    slot.appendChild(els.canvas);
+    requestAnimationFrame(() => stadium.handleResize());
+  } else {
+    els.canvasPool.appendChild(els.canvas);
+  }
+}
+
+function renderDSConsole(touchHtml, compact = false) {
+  return `
+    <div class="ds-console" aria-label="Retro handheld penalty screen">
+      <div class="ds-top-lid">
+        <div id="ds-canvas-slot" class="ds-screen-bezel ${compact ? 'is-compact' : ''}"></div>
+      </div>
+      <div class="ds-hinge" aria-hidden="true">
+        <span class="ds-led"></span>
+        <span class="ds-led" style="background:var(--arcade-yellow)"></span>
+      </div>
+      <div class="ds-bottom-deck">
+        <div class="ds-dpad" aria-hidden="true"></div>
+        <div class="ds-touchscreen">${touchHtml}</div>
+        <div class="ds-abxy" aria-hidden="true">
+          <span>X</span><span>Y</span><span>A</span><span>B</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderWin95Window(title, bodyHtml, extraClass = '') {
+  return `
+    <section class="win95-window ${extraClass}">
+      <div class="win95-titlebar">
+        <h2 class="win95-title">${escapeHtml(title)}</h2>
+        <div class="win95-controls" aria-hidden="true">
+          <span class="win95-ctrl">_</span>
+          <span class="win95-ctrl">□</span>
+          <span class="win95-ctrl">X</span>
+        </div>
+      </div>
+      <div class="win95-body">${bodyHtml}</div>
+    </section>
+  `;
+}
+
+function renderMarquee(text) {
+  const chunk = Array.from({ length: 8 }, () => `<span>${escapeHtml(text)}</span><span aria-hidden="true">★</span>`).join('');
+  return `
+    <div class="marquee-divider">
+      <div class="marquee-track-wrap">
+        <div class="marquee-track ${state.marqueePaused ? 'is-paused' : ''}">
+          ${chunk}${chunk}
+        </div>
+      </div>
+      <button class="marquee-pause-btn" data-toggle-marquee type="button" aria-pressed="${state.marqueePaused}">
+        ${state.marqueePaused ? 'PLAY' : 'PAUSE'}
+      </button>
+    </div>
+  `;
 }
 
 function syncVisualPreferences() {
   const s = state.save.settings;
   const striker = CARD_MAP[state.save.activeStrikerId] || ALL_CARDS[0];
-  const club = CLUB_MAP[striker.clubId];
-
   arcadeAudio.enabled = Boolean(s.soundEnabled);
   document.documentElement.classList.toggle('low-power', Boolean(s.lowPowerMode));
   document.documentElement.classList.toggle('colorblind', Boolean(s.colorblindMode));
   stadium.setLowPower(Boolean(s.lowPowerMode));
   stadium.setStriker(striker);
 
-  if (els.pitchStrikerLabel) {
-    els.pitchStrikerLabel.textContent = `${striker.name} #${striker.number} · ${club.name}`;
-  }
-  if (els.soundIcon) {
-    els.soundIcon.textContent = s.soundEnabled ? 'volume_up' : 'volume_off';
-  }
-  if (els.soundLabel) {
-    els.soundLabel.textContent = s.soundEnabled ? 'SFX' : 'MUTE';
-  }
+  const lvl = Math.min(99, Math.floor(state.save.xp / 250) + 1);
+  const lvlPct = Math.min(100, Math.round(((state.save.xp % 250) / 250) * 100));
+  els.hudXpText.textContent = `XP: GOAL RUSH LVL ${String(lvl).padStart(2, '0')}`;
+  els.hudXpFill.style.width = `${Math.max(10, lvlPct)}%`;
+  els.hudPlayerName.textContent = s.managerName || 'PLAYER 01';
+  els.soundLabel.textContent = s.soundEnabled ? 'SFX ON' : 'SFX OFF';
   els.soundToggle.setAttribute('aria-pressed', String(Boolean(s.soundEnabled)));
 }
 
@@ -114,8 +172,7 @@ function saveAndSync() {
   checkAchievements();
   persistSaveState(state.save);
   els.coinsCount.textContent = String(state.save.coins);
-  const streak = state.save.stats.currentDailyStreak;
-  els.dailyBadgeText.textContent = streak > 0 ? `${streak} Day Streak · #${getDailyMatchNumber()}` : `MATCH #${getDailyMatchNumber()}`;
+  els.dailyBadge.textContent = `MATCH #${getDailyMatchNumber()}`;
   syncVisualPreferences();
 }
 
@@ -125,7 +182,7 @@ function checkAchievements() {
     if (ach.check(state.save)) {
       state.save.unlockedAchievements.push(ach.id);
       state.save.coins += ach.rewardCoins;
-      showToast(`BADGE UNLOCKED: ${ach.title}`, `+${ach.rewardCoins} Coins`);
+      showToast(`BADGE: ${ach.title}`, `+${ach.rewardCoins} Coins`);
     }
   }
 }
@@ -145,11 +202,7 @@ function setTab(tab) {
   }
   state.tab = tab;
   stadium.setScene(tab);
-  els.pitchStageWrap.classList.toggle('is-compact', tab !== 'play');
-  els.navTabs.forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.tab === tab);
-  });
-  requestAnimationFrame(() => stadium.handleResize());
+  els.navTabs.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === tab));
   render();
 }
 
@@ -160,15 +213,11 @@ function startMatch(mode, difficulty, challengeCode = null) {
   const seedKey = mode === 'daily' ? `daily:${dateKey}` : mode === 'friend' ? `friend:${challengeCode}` : `unlimited:${Date.now()}`;
   const prompts = mode === 'unlimited'
     ? pickSeededPrompts(seedKey, difficulty, 120, state.save.seenPromptIds)
-    : mode === 'friend'
-    ? pickSeededPrompts(seedKey, difficulty, 7)
     : pickSeededPrompts(seedKey, difficulty, 7);
 
   state.tab = 'play';
   stadium.setScene('play');
-  els.pitchStageWrap.classList.remove('is-compact');
   els.navTabs.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === 'play'));
-  requestAnimationFrame(() => stadium.handleResize());
 
   state.match = {
     mode,
@@ -185,19 +234,21 @@ function startMatch(mode, difficulty, challengeCode = null) {
     outcomes: [],
     timeLeft: 30,
     showTip: false,
+    shotInFlight: false,
     lastFeedback: null,
     finished: false,
   };
 
   startPromptTimer();
   render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function startPromptTimer() {
   stopMatchTimer();
-  if (!state.match || state.match.finished || state.match.lastFeedback) return;
+  if (!state.match || state.match.finished || state.match.lastFeedback || state.match.shotInFlight) return;
   state.timerInterval = setInterval(() => {
-    if (!state.match || state.match.finished || state.match.lastFeedback) {
+    if (!state.match || state.match.finished || state.match.lastFeedback || state.match.shotInFlight) {
       stopMatchTimer();
       return;
     }
@@ -205,15 +256,12 @@ function startPromptTimer() {
     const fill = document.getElementById('timer-fill');
     const lbl = document.getElementById('timer-label');
     if (fill) {
-      const pct = (state.match.timeLeft / 30) * 100;
-      fill.style.width = `${pct}%`;
+      fill.style.width = `${(state.match.timeLeft / 30) * 100}%`;
       fill.classList.toggle('is-warn', state.match.timeLeft <= 12 && state.match.timeLeft > 6);
       fill.classList.toggle('is-danger', state.match.timeLeft <= 6);
     }
     if (lbl) lbl.textContent = `${state.match.timeLeft}s`;
-    if (state.match.timeLeft <= 0) {
-      submitPromptAnswer('', true);
-    }
+    if (state.match.timeLeft <= 0) submitPromptAnswer('', true);
   }, 1000);
 }
 
@@ -235,18 +283,11 @@ function submitPromptAnswer(rawInput, skipped = false) {
   stadium.triggerShot(tier.id);
   arcadeAudio.shotOutcome(tier.id);
 
-  // Hold the result banner until the slow-mo ball reaches the goal for maximum suspense!
   m.shotInFlight = true;
   render();
 
   const revealMs =
-    tier.id === 'rabona'
-      ? 2200
-      : tier.id === 'upper90'
-      ? 1900
-      : tier.id === 'lowdrive'
-      ? 1550
-      : 1750;
+    tier.id === 'rabona' ? 2200 : tier.id === 'upper90' ? 1900 : tier.id === 'lowdrive' ? 1550 : 1750;
 
   setTimeout(() => {
     if (!state.match || state.match !== m || m.finished) return;
@@ -273,9 +314,7 @@ function submitPromptAnswer(rawInput, skipped = false) {
     } else {
       m.xpEarned += tier.xp;
       state.save.xp += tier.xp;
-      if (m.mode === 'unlimited') {
-        m.streak = 0;
-      }
+      if (m.mode === 'unlimited') m.streak = 0;
     }
 
     const outcome = {
@@ -356,9 +395,7 @@ function finishMatch() {
   if (state.save.history.length > 30) state.save.history.length = 30;
 
   if (m.mode === 'daily') {
-    const key = `${m.dateKey}:${m.difficulty}`;
-    state.save.dailyCompletedDates[key] = record;
-
+    state.save.dailyCompletedDates[`${m.dateKey}:${m.difficulty}`] = record;
     const prevDate = state.save.stats.lastDailyDate;
     if (prevDate !== m.dateKey) {
       const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -377,7 +414,7 @@ function buildShareText(record) {
       ? `GOAL RUSH · FRIEND CODE ${record.challengeCode}`
       : `GOAL RUSH · MATCH #${getDailyMatchNumber(record.dateKey)} (${record.difficulty.toUpperCase()})`;
   const grid = record.tiers.map((t) => TIER_MAP[t].emoji).join('');
-  return `${header}\n${grid}\nGoals: ${record.goals}/${record.totalPrompts} · Score: ${record.score}\nManager: ${state.save.settings.managerName}`;
+  return `${header}\n${grid}\nGoals: ${record.goals}/${record.totalPrompts} · Score: ${record.score}\nPlayer: ${state.save.settings.managerName}`;
 }
 
 function copyText(text, successMsg) {
@@ -404,7 +441,6 @@ function rollCardForPack(packDef, forceLegend = false) {
     else if (r < w.legend + w.gold + w.silver) rarity = 'silver';
     else rarity = 'bronze';
   }
-
   const pool = ALL_CARDS.filter((c) => c.id !== 'rookie-9' && c.rarity === rarity);
   return pool[Math.floor(Math.random() * pool.length)] || ALL_CARDS[1];
 }
@@ -444,21 +480,19 @@ function openPack(packId, isFree = false) {
     pulled.push({ card, isDup, refund });
   }
 
-  const hasLegend = pulled.some((p) => p.card.rarity === 'legend');
-  arcadeAudio.packOpen(hasLegend);
+  arcadeAudio.packOpen(pulled.some((p) => p.card.rarity === 'legend'));
   saveAndSync();
   openPackRevealDialog(packDef.name, pulled);
   render();
 }
 
 function openPackRevealDialog(packName, pulled) {
-  els.dialogTitle.textContent = `${packName} OPENED`;
+  els.dialogTitle.textContent = `${packName}.EXE`;
   const cardsHtml = pulled
     .map(({ card, isDup, refund }) => {
       const club = CLUB_MAP[card.clubId];
-      const color = RARITY_COLOR[card.rarity];
       return `
-        <div class="player-card" style="--rarity-color:${color}">
+        <div class="player-card">
           <div class="player-card-top">
             <span>${card.position}</span>
             <span class="player-rating">${card.rating}</span>
@@ -466,14 +500,14 @@ function openPackRevealDialog(packName, pulled) {
           <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">
             #${card.number} ${club.shortName}
           </div>
-          <div class="player-name">${escapeHtml(card.name)}</div>
-          <div class="player-club">${escapeHtml(club.name)}</div>
-          <span class="pixel-chip" style="background:${isDup ? 'var(--soft-peach)' : 'var(--lime-green)'}">
-            ${isDup ? `DUPLICATE +${refund} C` : `NEW ${card.rarity.toUpperCase()}!`}
+          <strong>${escapeHtml(card.name)}</strong>
+          <span style="font-size:12px">${escapeHtml(club.name)}</span>
+          <span class="hello-badge" style="background:${isDup ? 'var(--arcade-yellow)' : 'var(--neon-mint)'}">
+            ${isDup ? `DUP +${refund}C` : `NEW ${card.rarity.toUpperCase()}`}
           </span>
           ${
             card.isStrikerAvatar
-              ? `<button class="btn btn-lime" type="button" data-equip-striker="${card.id}">EQUIP STRIKER</button>`
+              ? `<button class="btn btn-mint" type="button" data-equip-striker="${card.id}">EQUIP</button>`
               : ''
           }
         </div>
@@ -483,14 +517,14 @@ function openPackRevealDialog(packName, pulled) {
 
   els.dialogBody.innerHTML = `
     <div class="card-grid">${cardsHtml}</div>
-    <button class="btn btn-primary" type="button" id="pack-done-btn">COLLECT ALL</button>
+    <button class="btn btn-mint" type="button" id="pack-done-btn">COLLECT ALL</button>
   `;
 
   els.dialogBody.querySelectorAll('[data-equip-striker]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.save.activeStrikerId = btn.dataset.equipStriker;
       saveAndSync();
-      showToast('STRIKER EQUIPPED', `${CARD_MAP[btn.dataset.equipStriker].name} is now taking penalties!`);
+      showToast('STRIKER SET', `${CARD_MAP[btn.dataset.equipStriker].name} is on the spot!`);
       render();
     });
   });
@@ -503,19 +537,56 @@ function openPackRevealDialog(packName, pulled) {
 function renderPlayHome() {
   const todayKey = getTodayDateKey();
   const dailyDone = state.save.dailyCompletedDates[`${todayKey}:${state.difficulty}`];
+  const striker = CARD_MAP[state.save.activeStrikerId] || ALL_CARDS[0];
+  const strikerClub = CLUB_MAP[striker.clubId];
   const totalPrompts = getAllPrompts().length;
   const unseen = Math.max(0, totalPrompts - state.save.seenPromptIds.length);
   const canSpin = state.save.lastSpinDate !== todayKey;
 
+  const profileBioHtml = `
+    <span class="hello-badge">Hello !!</span>
+    <div><strong>Player:</strong> ${escapeHtml(state.save.settings.managerName)}</div>
+    <div><strong>Active Striker:</strong> ${escapeHtml(striker.name)} #${striker.number}</div>
+    <div><strong>Mission:</strong> Bend rare football trivia answers into the Upper 90!</div>
+    <div><strong>Pool Status:</strong> ${unseen}/${totalPrompts} fresh prompts ready.</div>
+    <div style="font-family:var(--font-display);font-size:13px">Let's start the game!</div>
+  `;
+
+  const unlimitedHtml = `
+    <p style="margin:0">Endless solo trivia with zero repeats. Best streak: <strong>${state.save.stats.bestUnlimitedStreak}</strong>.</p>
+    <button id="play-unlimited-btn" class="btn btn-mint" type="button">PLAY UNLIMITED</button>
+  `;
+
+  const friendHtml = `
+    <p style="margin:0">Share a private 7-prompt seed code with friends.</p>
+    <button id="create-friend-btn" class="btn btn-pink" type="button">CREATE FRIEND CODE</button>
+    <form id="join-code-form" class="code-row">
+      <label for="friend-code-input" style="position:absolute;left:-9999px">Challenge code</label>
+      <input id="friend-code-input" class="pixel-input" type="text" maxlength="9" placeholder="U9N-4K2X" autocomplete="off" />
+      <button class="btn" type="submit">JOIN</button>
+    </form>
+  `;
+
+  const clubHtml = `
+    <div class="stat-mini-grid">
+      <div class="stat-mini-box"><span class="stat-mini-val">${state.save.stats.totalGoals}</span><span class="stat-mini-lbl">GOALS</span></div>
+      <div class="stat-mini-box"><span class="stat-mini-val">${state.save.stats.totalUpper90}</span><span class="stat-mini-lbl">UPPER 90</span></div>
+      <div class="stat-mini-box"><span class="stat-mini-val">${state.save.ownedCardIds.length}/${ALL_CARDS.length}</span><span class="stat-mini-lbl">CARDS</span></div>
+      <div class="stat-mini-box"><span class="stat-mini-val">${state.save.stats.currentDailyStreak}d</span><span class="stat-mini-lbl">STREAK</span></div>
+    </div>
+    <div class="code-row">
+      <button id="quick-spin-btn" class="btn ${canSpin ? 'btn-mint' : ''}" style="flex:1" type="button">${canSpin ? 'FREE SPIN' : 'SPIN USED'}</button>
+      <button id="quick-pass-btn" class="btn" style="flex:1" type="button">PASS</button>
+      <button id="quick-howto-btn" class="btn" style="flex:1" type="button">HELP</button>
+    </div>
+  `;
+
   els.main.innerHTML = `
-    <section class="panel" aria-labelledby="hero-heading">
-      <div class="hero-top-row">
-        <div>
-          <h1 id="hero-heading" class="hero-title">YOUR MATCHDAY</h1>
-          <p class="hero-subtitle">Pick rarer football answers to bend penalties into the top corner or chip a Panenka.</p>
-        </div>
-        <span class="pixel-chip" style="background:var(--sky-blue)">${unseen}/${totalPrompts} PROMPTS FRESH</span>
-      </div>
+    <!-- 2. HERO SECTION (Arcade Start Screen) -->
+    <section class="arcade-hero-frame" aria-labelledby="hero-heading">
+      <p class="hero-year">2026 · ${totalPrompts} PROMPTS</p>
+      <h1 id="hero-heading" class="hero-arcade-title">GOAL RUSH</h1>
+      <p class="hero-sub">Pick rarer football answers to trigger slow-mo Panenkas & top-corner curlers.</p>
 
       <div class="tier-strip" aria-label="Finish rarity tiers">
         ${FINISH_TIERS.map(
@@ -529,105 +600,84 @@ function renderPlayHome() {
 
       ${
         dailyDone
-          ? `<button id="view-daily-btn" class="btn btn-lime" style="width:100%;min-height:54px;font-family:var(--font-display);font-size:15px" type="button">
-              <span class="material-symbols-outlined" aria-hidden="true">replay</span>
-              TODAY'S ${state.difficulty.toUpperCase()} DONE (${dailyDone.goals}/7 · ${dailyDone.score} PTS) · REPLAY
-            </button>`
-          : `<button id="play-daily-btn" class="btn btn-primary" type="button">
-              <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
-              PLAY TODAY'S MATCH (7 PROMPTS)
-            </button>`
+          ? `<button id="view-daily-btn" class="btn-start-cta" type="button">REPLAY (${dailyDone.goals}/7)</button>`
+          : `<button id="play-daily-btn" class="btn-start-cta" type="button">START</button>`
       }
 
-      <div class="diff-grid" role="radiogroup" aria-label="Select match difficulty">
-        <button class="diff-card ${state.difficulty === 'normal' ? 'is-selected' : ''}" data-diff="normal" type="button" role="radio" aria-checked="${state.difficulty === 'normal'}">
-          <span class="diff-title">NORMAL</span>
-          <span class="diff-desc">World Cup, Champions League and top-5 league trivia.</span>
+      <div class="diff-row" role="radiogroup" aria-label="Select difficulty">
+        <button class="diff-btn ${state.difficulty === 'normal' ? 'is-selected' : ''}" data-diff="normal" type="button" role="radio" aria-checked="${state.difficulty === 'normal'}">
+          <span class="diff-title">NORMAL MODE</span>
+          <span class="diff-desc">World Cup, UCL & top leagues</span>
         </button>
-        <button class="diff-card ${state.difficulty === 'hardcore' ? 'is-selected' : ''}" data-diff="hardcore" type="button" role="radio" aria-checked="${state.difficulty === 'hardcore'}">
-          <span class="diff-title">HARDCORE</span>
-          <span class="diff-desc">Invincibles, Trebles, Libertadores and deep football lore.</span>
+        <button class="diff-btn ${state.difficulty === 'hardcore' ? 'is-selected' : ''}" data-diff="hardcore" type="button" role="radio" aria-checked="${state.difficulty === 'hardcore'}">
+          <span class="diff-title">HARDCORE MODE</span>
+          <span class="diff-desc">Triple-lock & deep lore</span>
         </button>
+      </div>
+
+      <div class="hero-grass-scene" aria-hidden="true">
+        <div class="scene-sprite-group">
+          <span class="px-lamp"></span>
+          <span class="px-avatar"></span>
+        </div>
+        <div class="scene-sprite-group">
+          <span class="px-cat-white"></span>
+          <span class="px-tree"></span>
+        </div>
       </div>
     </section>
 
-    <div class="bento-2">
-      <button id="play-unlimited-btn" class="mode-card panel-lavender" type="button">
-        <span class="mode-kicker">
-          <span class="material-symbols-outlined" aria-hidden="true">all_inclusive</span>
-          ENDLESS SOLO
-        </span>
-        <div>
-          <div class="mode-name">UNLIMITED RUN</div>
-          <div class="mode-copy">Keep scoring to build your best streak. Current best: ${state.save.stats.bestUnlimitedStreak}.</div>
-        </div>
-      </button>
+    <!-- 3. MARQUEE DIVIDER 1 -->
+    ${renderMarquee('MATCHDAY · LEVEL 01')}
 
-      <button id="create-friend-btn" class="mode-card panel-sky" type="button">
-        <span class="mode-kicker">
-          <span class="material-symbols-outlined" aria-hidden="true">share</span>
-          PRIVATE SEED
-        </span>
-        <div>
-          <div class="mode-name">FRIEND CHALLENGE</div>
-          <div class="mode-copy">Create a shared 7-prompt code so you and a friend play the exact same match.</div>
-        </div>
-      </button>
+    <!-- 4. SECTION 2 - LEVEL 01 (Nintendo DS Centerpiece + Win95 Profile) -->
+    <section class="level01-grid" aria-label="Level 01 Striker Console">
+      <div class="level-intro">
+        <h2 class="level-heading">Level 01</h2>
+        <p class="level-sub">Meet the striker</p>
+        <p class="level-player-name">${escapeHtml(striker.name)}</p>
+        <p class="level-club-meta">#${striker.number} · ${escapeHtml(strikerClub.name)} (${striker.rating} OVR)</p>
+      </div>
+
+      ${renderDSConsole(
+        `<strong style="font-family:var(--font-display);font-size:12px">${escapeHtml(striker.name)} #${striker.number}</strong>
+         <span style="font-size:12px">${escapeHtml(strikerClub.name)} · Ready on the spot</span>`
+      )}
+
+      ${renderWin95Window('PLAYER_PROFILE.TXT', profileBioHtml)}
+    </section>
+
+    <!-- 5. THREE RETRO OS WINDOWS -->
+    <section class="os-windows-3" aria-label="Game modes and club log">
+      ${renderWin95Window('Unlimited Run', unlimitedHtml)}
+      ${renderWin95Window('Friend Challenge', friendHtml)}
+      ${renderWin95Window('Clubhouse Log', clubHtml)}
+    </section>
+
+    <!-- 6. BOTTOM GAME SCENE & MARQUEE DIVIDER 2 -->
+    <div class="bottom-sprite-scene" aria-hidden="true">
+      <div class="scene-sprite-group">
+        <span class="px-coin"></span>
+        <span class="px-coin"></span>
+        <span class="px-pipe"></span>
+      </div>
+      <div class="scene-sprite-group">
+        <span class="px-cat-black"></span>
+        <span class="px-dungeon-door"></span>
+      </div>
     </div>
-
-    <section class="panel" aria-labelledby="join-heading">
-      <div class="section-head">
-        <h2 id="join-heading" class="section-title">JOIN FRIEND CHALLENGE CODE</h2>
-        <span class="section-meta">Format: U9N-XXXX or U9H-XXXX</span>
-      </div>
-      <form id="join-code-form" class="code-row">
-        <label for="friend-code-input" style="position:absolute;left:-9999px">Challenge code</label>
-        <input id="friend-code-input" class="neo-input" type="text" maxlength="9" placeholder="Enter code (e.g. U9N-4K2X)" autocomplete="off" />
-        <button class="btn btn-lime" type="submit">PLAY CODE</button>
-      </form>
-    </section>
-
-    <section class="panel" aria-labelledby="club-heading">
-      <div class="section-head">
-        <h2 id="club-heading" class="section-title">YOUR CLUBHOUSE</h2>
-        <span class="section-meta">Manager: ${escapeHtml(state.save.settings.managerName)}</span>
-      </div>
-
-      <div class="stat-strip">
-        <div class="stat-box"><span class="stat-val">${state.save.stats.totalGoals}</span><span class="stat-lbl">GOALS</span></div>
-        <div class="stat-box"><span class="stat-val">${state.save.stats.totalUpper90}</span><span class="stat-lbl">UPPER 90s</span></div>
-        <div class="stat-box"><span class="stat-val">${state.save.ownedCardIds.length}/${ALL_CARDS.length}</span><span class="stat-lbl">CARDS</span></div>
-        <div class="stat-box"><span class="stat-val">${state.save.stats.currentDailyStreak}d</span><span class="stat-lbl">STREAK</span></div>
-      </div>
-
-      <div class="action-strip" style="margin-top:14px">
-        <button id="quick-spin-btn" class="btn ${canSpin ? 'btn-coral' : ''}" type="button">
-          <span class="material-symbols-outlined" aria-hidden="true">casino</span>
-          ${canSpin ? 'DAILY FREE SPIN' : 'SPIN USED TODAY'}
-        </button>
-        <button id="quick-pass-btn" class="btn btn-lavender" type="button">
-          <span class="material-symbols-outlined" aria-hidden="true">military_tech</span>
-          PASS & BADGES
-        </button>
-        <button id="quick-howto-btn" class="btn btn-sky" type="button">
-          <span class="material-symbols-outlined" aria-hidden="true">help</span>
-          HOW TO PLAY
-        </button>
-      </div>
-    </section>
-
-    <p class="muted-note">
-      Original parody clubs and fictional penalty takers · Local save for private play with friends.
-    </p>
+    ${renderMarquee('MISSIONS · PLAY WITH FRIENDS')}
   `;
+
+  mountCanvasIntoSlot();
+  bindMarqueeToggles();
 
   document.getElementById('play-daily-btn')?.addEventListener('click', () => startMatch('daily', state.difficulty));
   document.getElementById('view-daily-btn')?.addEventListener('click', () => startMatch('daily', state.difficulty));
   document.getElementById('play-unlimited-btn')?.addEventListener('click', () => startMatch('unlimited', state.difficulty));
-
   document.getElementById('create-friend-btn')?.addEventListener('click', () => {
     const code = generateFriendChallengeCode(state.difficulty);
-    copyText(code, `Challenge code ${code} copied! Send it to your friend.`);
+    copyText(code, `Challenge code ${code} copied! Share it with your friend.`);
     startMatch('friend', state.difficulty, code);
   });
 
@@ -666,46 +716,45 @@ function renderActiveMatch() {
   }
 
   const prompt = m.prompts[m.index];
-  const roundLabel = m.mode === 'unlimited' ? `STREAK ${m.streak}` : `PROMPT ${m.index + 1} / ${m.prompts.length}`;
-  const modeBadge =
-    m.mode === 'friend'
-      ? `FRIEND CODE: ${m.challengeCode}`
-      : m.mode === 'unlimited'
-      ? `UNLIMITED · ${m.difficulty.toUpperCase()}`
-      : `DAILY MATCH #${getDailyMatchNumber(m.dateKey)} · ${m.difficulty.toUpperCase()}`;
-
+  const roundLabel = m.mode === 'unlimited' ? `STREAK ${m.streak}` : `PROMPT ${m.index + 1}/${m.prompts.length}`;
   const dotsHtml =
     m.mode === 'unlimited'
-      ? `<span class="pixel-chip" style="background:var(--lavender-purple)">BEST: ${state.save.stats.bestUnlimitedStreak}</span>`
-      : `<div class="round-dots" aria-label="Round progress">
+      ? `<strong>STREAK: ${m.streak} · BEST: ${state.save.stats.bestUnlimitedStreak}</strong>`
+      : `<div class="round-dots">
           ${m.prompts
             .map((_, idx) => {
               const done = m.outcomes[idx];
               const bg = done ? TIER_MAP[done.tier].colorVar : '';
               const label = done ? TIER_MAP[done.tier].shortLabel : idx + 1;
-              return `<span class="round-dot ${idx === m.index ? 'is-current' : ''}" style="${
-                done ? `background:${bg};color:var(--solid-black)` : ''
-              }">${label}</span>`;
+              return `<span class="round-dot ${idx === m.index ? 'is-current' : ''}" style="${done ? `background:${bg}` : ''}">${label}</span>`;
             })
             .join('')}
         </div>`;
+
+  const dsTouchHud = `
+    <div style="display:flex;justify-content:space-between;width:100%;font-family:var(--font-display);font-size:12px">
+      <span>GOALS: ${m.goals}</span>
+      <span>SCORE: ${m.score}</span>
+    </div>
+    ${dotsHtml}
+  `;
 
   const feedbackHtml = m.lastFeedback
     ? (() => {
         const fb = m.lastFeedback;
         const o = fb.outcome;
         return `
-          <div class="feedback-banner" style="--tier-color:${fb.tier.id === 'miss' ? '#f2e6d0' : fb.tier.colorVar}">
+          <div class="feedback-banner" style="--tier-color:${fb.tier.id === 'miss' ? '#ffb3d9' : fb.tier.colorVar}">
             <div class="feedback-tier">${fb.tier.label}</div>
             ${
               o.matchedAnswer
-                ? `<div>Matched: <strong>${escapeHtml(o.matchedAnswer)}</strong> · Est. 1 in ${o.rarityOneIn} · +${o.points} pts · +${o.coins} Coins</div>`
+                ? `<div>Matched: <strong>${escapeHtml(o.matchedAnswer)}</strong> · Est. 1 in ${o.rarityOneIn} · +${o.points} pts · +${o.coins} C</div>`
                 : `<div>${fb.skipped ? 'Skipped or time expired.' : `No match for "${escapeHtml(o.userInput)}".`}</div>`
             }
-            <div style="font-size:13px">
-              <strong>${fb.totalValid}</strong> valid answers exist in this prompt. Keep hunting rarer picks!
+            <div style="font-size:13px;color:var(--pastel-pink)">
+              ${fb.totalValid} valid answers exist in this prompt. Keep hunting rarer picks!
             </div>
-            <button id="next-round-btn" class="btn btn-primary" type="button" style="margin-top:6px">
+            <button id="next-round-btn" class="btn btn-mint" type="button" style="margin-top:4px">
               ${m.mode !== 'unlimited' && m.index + 1 >= m.prompts.length ? 'SEE FINAL SCORE' : 'NEXT PROMPT'}
             </button>
           </div>
@@ -713,77 +762,66 @@ function renderActiveMatch() {
       })()
     : '';
 
-  els.main.innerHTML = `
-    <div class="hud-bar">
-      <div class="hud-stat">
-        <span class="hud-label">GOALS</span>
-        <span class="hud-value">${m.goals}</span>
-      </div>
-      <div class="hud-stat" style="align-items:center;gap:4px">
-        <span class="hud-label">${escapeHtml(modeBadge)}</span>
-        ${dotsHtml}
-      </div>
-      <div class="hud-stat" style="align-items:flex-end">
-        <span class="hud-label">SCORE</span>
-        <span class="hud-value">${m.score}</span>
-      </div>
+  const promptBodyHtml = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span class="hello-badge">${escapeHtml(prompt.category)} · ${roundLabel}</span>
+      <span id="timer-label" class="hello-badge" style="background:var(--neon-mint)">${m.timeLeft}s</span>
     </div>
 
-    <section class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span class="prompt-category">${escapeHtml(prompt.category)} · ${roundLabel}</span>
-        <span id="timer-label" class="pixel-chip" style="background:var(--lime-green)">${m.timeLeft}s</span>
-      </div>
+    <h1 class="prompt-question">${escapeHtml(prompt.question)}</h1>
+    <p class="prompt-scope">${escapeHtml(prompt.scope)}</p>
 
-      <h1 class="prompt-question">${escapeHtml(prompt.question)}</h1>
-      <p class="prompt-scope">${escapeHtml(prompt.scope)}</p>
+    <div class="timer-track" aria-hidden="true">
+      <div id="timer-fill" class="timer-fill ${m.timeLeft <= 6 ? 'is-danger' : m.timeLeft <= 12 ? 'is-warn' : ''}" style="width:${(m.timeLeft / 30) * 100}%"></div>
+    </div>
 
-      <div class="timer-track" aria-hidden="true">
-        <div id="timer-fill" class="timer-fill ${m.timeLeft <= 6 ? 'is-danger' : m.timeLeft <= 12 ? 'is-warn' : ''}" style="width:${(m.timeLeft / 30) * 100}%"></div>
-      </div>
+    ${m.showTip ? `<div class="tip-box"><strong>TIP:</strong> ${escapeHtml(prompt.tip)}</div>` : ''}
 
-      ${m.showTip ? `<div class="tip-box"><strong>TIP:</strong> ${escapeHtml(prompt.tip)}</div>` : ''}
+    <form id="answer-form" class="code-row">
+      <label for="answer-input" style="position:absolute;left:-9999px">Type your football trivia answer</label>
+      <input
+        id="answer-input"
+        class="pixel-input"
+        type="text"
+        placeholder="${m.shotInFlight ? 'Slow-mo shot in flight... watch the DS screen!' : 'Type an answer and shoot...'}"
+        autocomplete="off"
+        ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}
+      />
+      <button class="btn btn-mint" type="submit" ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}>
+        ${m.shotInFlight ? 'SHOOTING...' : 'SHOOT'}
+      </button>
+    </form>
 
-      <form id="answer-form" class="code-row">
-        <label for="answer-input" style="position:absolute;left:-9999px">Type your football trivia answer</label>
-        <input
-          id="answer-input"
-          class="neo-input"
-          type="text"
-          placeholder="${m.shotInFlight ? 'Slow-mo shot in flight... watch the pitch!' : 'Type an answer and shoot...'}"
-          autocomplete="off"
-          ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}
-        />
-        <button class="btn btn-primary" style="width:auto;min-width:138px" type="submit" ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}>
-          <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
-          ${m.shotInFlight ? 'SHOOTING...' : 'SHOOT'}
-        </button>
-      </form>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="tip-btn" class="btn" type="button" ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}>
+        ${m.showTip ? 'HIDE TIP' : 'SHOW TIP'}
+      </button>
+      <button id="skip-btn" class="btn btn-pink" type="button" ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}>
+        SKIP
+      </button>
+      <button id="quit-match-btn" class="btn" type="button" style="margin-left:auto">
+        EXIT
+      </button>
+    </div>
 
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        <button id="tip-btn" class="btn" type="button" ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}>
-          ${m.showTip ? 'HIDE TIP' : 'SHOW TIP'}
-        </button>
-        <button id="skip-btn" class="btn btn-coral" type="button" ${m.lastFeedback || m.shotInFlight ? 'disabled' : ''}>
-          SKIP PROMPT
-        </button>
-        <button id="quit-match-btn" class="btn btn-ghost" type="button" style="margin-left:auto">
-          EXIT TO PITCH
-        </button>
-      </div>
-
-      ${
-        m.shotInFlight
-          ? `<div class="tip-box" style="margin-top:12px;margin-bottom:0;background:var(--soft-peach)">
-              <strong>SLOW-MO SHOT IN PROGRESS...</strong> Watch the goalkeeper and the ball!
-            </div>`
-          : feedbackHtml
-      }
-    </section>
+    ${
+      m.shotInFlight
+        ? `<div class="tip-box" style="background:var(--arcade-yellow)"><strong>SLOW-MO SHOT IN PROGRESS...</strong> Watch the DS screen above!</div>`
+        : feedbackHtml
+    }
   `;
 
+  els.main.innerHTML = `
+    <div class="match-layout">
+      ${renderDSConsole(dsTouchHud, false)}
+      ${renderWin95Window(m.mode === 'friend' ? `FRIEND_MATCH_${m.challengeCode}.EXE` : 'PENALTY_TRIVIA.EXE', promptBodyHtml)}
+    </div>
+  `;
+
+  mountCanvasIntoSlot();
+
   const answerInput = document.getElementById('answer-input');
-  if (answerInput && !m.lastFeedback) answerInput.focus();
+  if (answerInput && !m.lastFeedback && !m.shotInFlight) answerInput.focus();
 
   document.getElementById('answer-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -822,50 +860,38 @@ function renderMatchSummary() {
     tiers: m.outcomes.map((o) => o.tier),
   };
 
-  els.main.innerHTML = `
-    <section class="panel panel-lime" style="text-align:center">
-      <span class="pixel-chip">${m.mode === 'friend' ? `FRIEND CODE ${m.challengeCode}` : `DAILY MATCH #${getDailyMatchNumber(m.dateKey)}`}</span>
-      <h1 class="hero-title" style="margin-top:10px">FULL TIME!</h1>
-      <p class="hero-subtitle">Goals: ${m.goals}/${m.prompts.length} · Score: ${m.score} · +${m.coinsEarned} Coins · +${m.xpEarned} XP</p>
-
-      <div style="font-size:28px;letter-spacing:4px;margin:12px 0 18px">
-        ${record.tiers.map((t) => TIER_MAP[t].emoji).join('')}
-      </div>
-
+  const bodyHtml = `
+    <div style="text-align:center">
+      <span class="hello-badge">${m.mode === 'friend' ? `FRIEND ${m.challengeCode}` : `MATCH #${getDailyMatchNumber(m.dateKey)}`}</span>
+      <h1 class="prompt-question" style="margin-top:8px">FULL TIME!</h1>
+      <p style="margin:4px 0">Goals: <strong>${m.goals}/${m.prompts.length}</strong> · Score: <strong>${m.score}</strong> · +${m.coinsEarned} C</p>
+      <div style="font-size:26px;letter-spacing:4px;margin:8px 0">${record.tiers.map((t) => TIER_MAP[t].emoji).join('')}</div>
       <div class="code-row" style="justify-content:center">
-        <button id="copy-result-btn" class="btn btn-primary" style="flex:1 1 220px" type="button">COPY RESULT FOR FRIENDS</button>
-        <button id="summary-home-btn" class="btn" type="button">BACK TO PITCH</button>
+        <button id="copy-result-btn" class="btn btn-mint" type="button">COPY RESULT</button>
+        <button id="summary-home-btn" class="btn" type="button">BACK TO START</button>
       </div>
-    </section>
-
-    <section class="panel">
-      <div class="section-head">
-        <h2 class="section-title">MATCH BREAKDOWN</h2>
-        <span class="section-meta">${m.difficulty.toUpperCase()}</span>
-      </div>
-      <div class="summary-list">
-        ${m.outcomes
-          .map((o, idx) => {
-            const t = TIER_MAP[o.tier];
-            return `
-              <div class="summary-row">
-                <div>
-                  <div style="font-size:12px;color:var(--muted-ink)">#${idx + 1} ${escapeHtml(o.question)}</div>
-                  <div><strong>${o.matchedAnswer ? escapeHtml(o.matchedAnswer) : 'Missed / Skipped'}</strong></div>
-                </div>
-                <span class="pixel-chip" style="background:${t.id === 'miss' ? '#f2e6d0' : t.colorVar}">
-                  ${t.label} ${o.points > 0 ? `+${o.points}` : ''}
-                </span>
-              </div>
-            `;
-          })
-          .join('')}
-      </div>
-    </section>
+    </div>
+    ${m.outcomes
+      .map((o, idx) => {
+        const t = TIER_MAP[o.tier];
+        return `
+          <div class="ach-row">
+            <div>
+              <div style="font-size:12px">#${idx + 1} ${escapeHtml(o.question)}</div>
+              <strong>${o.matchedAnswer ? escapeHtml(o.matchedAnswer) : 'Missed / Skipped'}</strong>
+            </div>
+            <span class="hello-badge" style="background:${t.id === 'miss' ? '#ffffff' : t.colorVar}">${t.label}</span>
+          </div>
+        `;
+      })
+      .join('')}
   `;
 
+  els.main.innerHTML = `<div class="match-layout">${renderWin95Window('FULL_TIME_REPORT.EXE', bodyHtml)}</div>`;
+  mountCanvasIntoSlot();
+
   document.getElementById('copy-result-btn')?.addEventListener('click', () => {
-    copyText(buildShareText(record), 'Match scorecard copied! Paste it in your group chat.');
+    copyText(buildShareText(record), 'Scorecard copied! Paste it in your group chat.');
   });
   document.getElementById('summary-home-btn')?.addEventListener('click', () => {
     state.match = null;
@@ -880,90 +906,79 @@ function renderShop() {
 
   let bodyHtml = '';
   if (state.shopSubtab === 'free') {
-    bodyHtml = `
-      <div class="bento-2">
-        <div class="panel panel-lime">
-          <div class="section-head">
-            <h2 class="section-title">FREE STARTER PACK</h2>
-            <span class="pixel-chip">${state.save.freeStarterClaimed ? 'CLAIMED' : 'FREE'}</span>
-          </div>
-          <p style="margin:0 0 14px">Kick off your club with 3 free fictional player cards.</p>
-          <button id="claim-starter-btn" class="btn btn-primary" type="button" ${state.save.freeStarterClaimed ? 'disabled' : ''}>
-            ${state.save.freeStarterClaimed ? 'ALREADY CLAIMED' : 'OPEN FREE STARTER PACK'}
-          </button>
-        </div>
+    const starterHtml = `
+      <p style="margin:0">Kick off your club with 3 free fictional player cards.</p>
+      <button id="claim-starter-btn" class="btn btn-mint" type="button" ${state.save.freeStarterClaimed ? 'disabled' : ''}>
+        ${state.save.freeStarterClaimed ? 'ALREADY CLAIMED' : 'OPEN FREE STARTER PACK'}
+      </button>
+    `;
 
-        <div class="panel">
-          <div class="section-head">
-            <h2 class="section-title">DAILY FREE SPIN</h2>
-            <span class="pixel-chip" style="background:var(--bubblegum-pink)">${canSpin ? 'READY' : 'USED'}</span>
-          </div>
-          <div class="wheel-wrap">
-            <div class="wheel-pointer">▼</div>
-            <svg id="prize-wheel" class="wheel-svg" viewBox="0 0 200 200" style="transform:rotate(${state.wheelRotation}deg)" aria-label="Daily prize wheel">
-              ${WHEEL_SEGMENTS.map((seg, i) => {
-                const startAngle = (i * 60 - 90) * (Math.PI / 180);
-                const endAngle = ((i + 1) * 60 - 90) * (Math.PI / 180);
-                const x1 = 100 + 94 * Math.cos(startAngle);
-                const y1 = 100 + 94 * Math.sin(startAngle);
-                const x2 = 100 + 94 * Math.cos(endAngle);
-                const y2 = 100 + 94 * Math.sin(endAngle);
-                const midAngle = ((i * 60 + 30 - 90) * Math.PI) / 180;
-                const tx = 100 + 58 * Math.cos(midAngle);
-                const ty = 100 + 58 * Math.sin(midAngle);
-                return `
-                  <path d="M100,100 L${x1.toFixed(1)},${y1.toFixed(1)} A94,94 0 0,1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${seg.color}" stroke="#1A1A1A" stroke-width="3" />
-                  <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#1A1A1A" font-family="Syne, sans-serif" font-weight="800" font-size="10" text-anchor="middle" dominant-baseline="middle">${seg.label}</text>
-                `;
-              }).join('')}
-              <circle cx="100" cy="100" r="18" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="3" />
-            </svg>
-            <button id="spin-wheel-btn" class="btn btn-primary" style="max-width:260px" type="button" ${!canSpin || state.wheelSpinning ? 'disabled' : ''}>
-              ${state.wheelSpinning ? 'SPINNING...' : canSpin ? 'SPIN DAILY WHEEL' : 'COME BACK TOMORROW'}
-            </button>
-          </div>
-        </div>
+    const wheelHtml = `
+      <div class="wheel-wrap">
+        <div style="font-size:20px;line-height:1">▼</div>
+        <svg id="prize-wheel" class="wheel-svg" viewBox="0 0 200 200" style="transform:rotate(${state.wheelRotation}deg)" aria-label="Daily prize wheel">
+          ${WHEEL_SEGMENTS.map((seg, i) => {
+            const a1 = (i * 60 - 90) * (Math.PI / 180);
+            const a2 = ((i + 1) * 60 - 90) * (Math.PI / 180);
+            const x1 = 100 + 94 * Math.cos(a1);
+            const y1 = 100 + 94 * Math.sin(a1);
+            const x2 = 100 + 94 * Math.cos(a2);
+            const y2 = 100 + 94 * Math.sin(a2);
+            const mid = ((i * 60 + 30 - 90) * Math.PI) / 180;
+            return `
+              <path d="M100,100 L${x1.toFixed(1)},${y1.toFixed(1)} A94,94 0 0,1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${seg.color}" stroke="#111111" stroke-width="3" />
+              <text x="${(100 + 58 * Math.cos(mid)).toFixed(1)}" y="${(100 + 58 * Math.sin(mid)).toFixed(1)}" fill="#111111" font-family="Silkscreen, monospace" font-weight="700" font-size="10" text-anchor="middle" dominant-baseline="middle">${seg.label}</text>
+            `;
+          }).join('')}
+          <circle cx="100" cy="100" r="16" fill="#ffffff" stroke="#111111" stroke-width="3" />
+        </svg>
+        <button id="spin-wheel-btn" class="btn btn-mint" type="button" ${!canSpin || state.wheelSpinning ? 'disabled' : ''}>
+          ${state.wheelSpinning ? 'SPINNING...' : canSpin ? 'SPIN DAILY WHEEL' : 'COME BACK TOMORROW'}
+        </button>
+      </div>
+    `;
+
+    bodyHtml = `
+      <div class="os-windows-3" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+        ${renderWin95Window('FREE_STARTER.EXE', starterHtml)}
+        ${renderWin95Window('DAILY_SPIN.EXE', wheelHtml)}
       </div>
     `;
   } else {
-    bodyHtml = `
-      <div class="panel">
-        <div class="section-head">
-          <h2 class="section-title">PLAYER PACKS (COINS ONLY)</h2>
-          <span class="pixel-chip" style="background:var(--lime-green)">Pity: ${state.save.pityCounter}/5 to Gold+</span>
-        </div>
-        <div class="pack-grid">
-          ${Object.values(PACK_DEFS)
-            .map(
-              (p) => `
-              <div class="pack-card" style="--pack-bg:${p.bg}">
-                <div class="pack-foil">${p.name}</div>
-                <div style="font-size:13px;color:var(--muted-ink)">${p.odds}</div>
-                <button class="btn btn-primary" data-buy-pack="${p.id}" type="button" ${state.save.coins < p.cost ? 'disabled' : ''}>
-                  OPEN · ${p.cost} COINS
-                </button>
-              </div>
-            `
-            )
-            .join('')}
-        </div>
+    const packsHtml = `
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <span>Coins balance: <strong>${state.save.coins} C</strong></span>
+        <span>Pity counter: <strong>${state.save.pityCounter}/5</strong> to Gold+</span>
+      </div>
+      <div class="pack-grid">
+        ${Object.values(PACK_DEFS)
+          .map(
+            (p) => `
+            <div class="pack-card">
+              <div class="pack-foil">${p.name}</div>
+              <div style="font-size:13px">${p.odds}</div>
+              <button class="btn btn-mint" data-buy-pack="${p.id}" type="button" ${state.save.coins < p.cost ? 'disabled' : ''}>
+                OPEN · ${p.cost} C
+              </button>
+            </div>
+          `
+          )
+          .join('')}
       </div>
     `;
+    bodyHtml = renderWin95Window('PLAYER_PACKS.EXE', packsHtml);
   }
 
   els.main.innerHTML = `
-    <section class="panel">
-      <div class="section-head">
-        <h1 class="section-title">PACK SHOP</h1>
-        <span class="pixel-chip" style="background:var(--lime-green)">Balance: ${state.save.coins} Coins</span>
-      </div>
-      <div class="subnav-pills" role="tablist">
-        <button class="subnav-pill ${state.shopSubtab === 'free' ? 'is-active' : ''}" data-shop-tab="free" type="button" role="tab">FREE & SPIN</button>
-        <button class="subnav-pill ${state.shopSubtab === 'packs' ? 'is-active' : ''}" data-shop-tab="packs" type="button" role="tab">PLAYER PACKS</button>
-      </div>
-    </section>
+    ${renderDSConsole(`<strong>PACK SHOP</strong><span>Balance: ${state.save.coins} Coins</span>`, true)}
+    <div class="subnav-pills" role="tablist">
+      <button class="subnav-pill ${state.shopSubtab === 'free' ? 'is-active' : ''}" data-shop-tab="free" type="button" role="tab">FREE & SPIN</button>
+      <button class="subnav-pill ${state.shopSubtab === 'packs' ? 'is-active' : ''}" data-shop-tab="packs" type="button" role="tab">PLAYER PACKS</button>
+    </div>
     ${bodyHtml}
   `;
+
+  mountCanvasIntoSlot();
 
   els.main.querySelectorAll('[data-shop-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -984,8 +999,7 @@ function renderShop() {
     state.wheelSpinning = true;
     const winIdx = Math.floor(Math.random() * WHEEL_SEGMENTS.length);
     const segmentAngle = 360 / WHEEL_SEGMENTS.length;
-    const targetDeg = 360 * 5 + (360 - (winIdx * segmentAngle + segmentAngle / 2));
-    state.wheelRotation += targetDeg;
+    state.wheelRotation += 360 * 5 + (360 - (winIdx * segmentAngle + segmentAngle / 2));
 
     const wheel = document.getElementById('prize-wheel');
     if (wheel) wheel.style.transform = `rotate(${state.wheelRotation}deg)`;
@@ -1014,154 +1028,104 @@ function renderShop() {
   });
 }
 
-/* ==================== SQUAD & CARDS VIEW ==================== */
+/* ==================== SQUAD VIEW ==================== */
 function renderCards() {
   let contentHtml = '';
 
   if (state.cardsSubtab === 'strikers') {
-    contentHtml = `
-      <section class="panel">
-        <div class="section-head">
-          <h2 class="section-title">CHOOSE YOUR PENALTY TAKER</h2>
-          <span class="section-meta">Fictional parody strikers</span>
+    const grid = STRIKER_AVATARS.map((card) => {
+      const owned = state.save.ownedCardIds.includes(card.id);
+      const active = state.save.activeStrikerId === card.id;
+      const club = CLUB_MAP[card.clubId];
+      return `
+        <div class="player-card ${owned ? '' : 'is-locked'}">
+          <div class="player-card-top">
+            <span>${card.rarity.toUpperCase()}</span>
+            <span class="player-rating">${card.rating}</span>
+          </div>
+          <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">
+            #${card.number} ${club.shortName}
+          </div>
+          <strong>${escapeHtml(card.name)}</strong>
+          <span style="font-size:12px">${escapeHtml(club.name)}</span>
+          ${
+            owned
+              ? `<button class="btn ${active ? 'btn-mint' : ''}" data-select-striker="${card.id}" type="button" ${active ? 'disabled' : ''}>
+                  ${active ? 'ACTIVE' : 'EQUIP'}
+                </button>`
+              : `<span class="hello-badge" style="background:#ffffff">PACK ONLY</span>`
+          }
         </div>
-        <div class="card-grid">
-          ${STRIKER_AVATARS.map((card) => {
-            const owned = state.save.ownedCardIds.includes(card.id);
-            const active = state.save.activeStrikerId === card.id;
-            const club = CLUB_MAP[card.clubId];
-            return `
-              <div class="player-card ${owned ? '' : 'is-locked'}" style="--rarity-color:${RARITY_COLOR[card.rarity]}">
-                <div class="player-card-top">
-                  <span>${card.rarity.toUpperCase()}</span>
-                  <span class="player-rating">${card.rating}</span>
-                </div>
-                <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">
-                  #${card.number} ${club.shortName}
-                </div>
-                <div class="player-name">${escapeHtml(card.name)}</div>
-                <div class="player-club">${escapeHtml(club.name)}</div>
-                <div style="font-size:12px;color:var(--muted-ink)">Celebration: ${escapeHtml(card.celebration)}</div>
-                ${
-                  owned
-                    ? `<button class="btn ${active ? 'btn-lime' : ''}" data-select-striker="${card.id}" type="button" ${active ? 'disabled' : ''}>
-                        ${active ? 'ACTIVE ON PITCH' : 'EQUIP STRIKER'}
-                      </button>`
-                    : `<span class="pixel-chip" style="justify-content:center">UNLOCK IN PACKS</span>`
-                }
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </section>
-    `;
+      `;
+    }).join('');
+    contentHtml = renderWin95Window('PENALTY_TAKERS.EXE', `<div class="card-grid">${grid}</div>`);
   } else if (state.cardsSubtab === 'squad') {
     const ownedCards = state.save.ownedCardIds.map((id) => CARD_MAP[id]).filter(Boolean);
-    contentHtml = `
-      <section class="panel">
-        <div class="section-head">
-          <h2 class="section-title">MY 5-A-SIDE DREAM SQUAD</h2>
-          <span class="pixel-chip" style="background:var(--lime-green)">${state.save.squadIds.length}/5 Selected</span>
-        </div>
-        <div class="squad-slots">
-          ${[0, 1, 2, 3, 4]
-            .map((slotIdx) => {
-              const cardId = state.save.squadIds[slotIdx];
-              const card = cardId ? CARD_MAP[cardId] : null;
-              if (!card) {
-                return `<div class="squad-slot"><span style="color:var(--muted-ink);font-size:12px">EMPTY SLOT ${slotIdx + 1}</span></div>`;
-              }
-              return `
-                <div class="squad-slot is-filled">
-                  <span style="font-family:var(--font-display);font-size:18px;font-weight:800">${card.rating}</span>
-                  <span style="font-size:12px;font-weight:800">${escapeHtml(card.name)}</span>
-                  <button class="btn" style="min-height:32px;padding:2px 10px;font-size:11px" data-remove-squad="${card.id}" type="button">REMOVE</button>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
+    const slots = [0, 1, 2, 3, 4]
+      .map((i) => {
+        const card = state.save.squadIds[i] ? CARD_MAP[state.save.squadIds[i]] : null;
+        if (!card) return `<div class="squad-slot"><span style="font-size:12px">SLOT ${i + 1}</span></div>`;
+        return `
+          <div class="squad-slot is-filled">
+            <strong>${card.rating}</strong>
+            <span style="font-size:12px">${escapeHtml(card.name)}</span>
+            <button class="btn" style="min-height:32px;padding:2px 8px;font-size:10px" data-remove-squad="${card.id}" type="button">X</button>
+          </div>
+        `;
+      })
+      .join('');
 
-        <div class="card-grid">
-          ${ownedCards
-            .map((card) => {
-              const inSquad = state.save.squadIds.includes(card.id);
-              const club = CLUB_MAP[card.clubId];
-              return `
-                <div class="player-card" style="--rarity-color:${RARITY_COLOR[card.rarity]}">
-                  <div class="player-card-top">
-                    <span>${card.position}</span>
-                    <span class="player-rating">${card.rating}</span>
-                  </div>
-                  <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">
-                    #${card.number} ${club.shortName}
-                  </div>
-                  <div class="player-name">${escapeHtml(card.name)}</div>
-                  <div class="player-club">${escapeHtml(club.name)}</div>
-                  <button class="btn ${inSquad ? 'btn-coral' : 'btn-lime'}" data-toggle-squad="${card.id}" type="button">
-                    ${inSquad ? 'BENCH' : 'ADD TO XI'}
-                  </button>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      </section>
-    `;
+    const cards = ownedCards
+      .map((card) => {
+        const inSquad = state.save.squadIds.includes(card.id);
+        const club = CLUB_MAP[card.clubId];
+        return `
+          <div class="player-card">
+            <div class="player-card-top"><span>${card.position}</span><span class="player-rating">${card.rating}</span></div>
+            <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">#${card.number} ${club.shortName}</div>
+            <strong>${escapeHtml(card.name)}</strong>
+            <button class="btn ${inSquad ? 'btn-pink' : 'btn-mint'}" data-toggle-squad="${card.id}" type="button">${inSquad ? 'BENCH' : 'ADD TO XI'}</button>
+          </div>
+        `;
+      })
+      .join('');
+    contentHtml = renderWin95Window(`MY_SQUAD_${state.save.squadIds.length}_OF_5.EXE`, `<div class="squad-slots">${slots}</div><div class="card-grid">${cards}</div>`);
   } else {
     const filtered = state.clubFilter === 'all' ? ALL_CARDS : ALL_CARDS.filter((c) => c.clubId === state.clubFilter);
-    contentHtml = `
-      <section class="panel">
-        <div class="section-head">
-          <h2 class="section-title">FICTIONAL CLUB BINDER</h2>
-          <span class="pixel-chip">${state.save.ownedCardIds.length}/${ALL_CARDS.length} Collected</span>
-        </div>
-        <div class="subnav-pills" style="margin-bottom:14px">
-          <button class="subnav-pill ${state.clubFilter === 'all' ? 'is-active' : ''}" data-club-filter="all" type="button">ALL CLUBS</button>
-          ${FICTIONAL_CLUBS.map(
-            (cl) => `<button class="subnav-pill ${state.clubFilter === cl.id ? 'is-active' : ''}" data-club-filter="${cl.id}" type="button">${escapeHtml(cl.shortName)} · ${escapeHtml(cl.name)}</button>`
-          ).join('')}
-        </div>
-        <div class="card-grid">
-          ${filtered
-            .map((card) => {
-              const owned = state.save.ownedCardIds.includes(card.id);
-              const club = CLUB_MAP[card.clubId];
-              return `
-                <div class="player-card ${owned ? '' : 'is-locked'}" style="--rarity-color:${RARITY_COLOR[card.rarity]}">
-                  <div class="player-card-top">
-                    <span>${card.position}</span>
-                    <span class="player-rating">${card.rating}</span>
-                  </div>
-                  <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">
-                    #${card.number} ${club.shortName}
-                  </div>
-                  <div class="player-name">${escapeHtml(card.name)}</div>
-                  <div class="player-club">${escapeHtml(club.name)}</div>
-                  <span class="pixel-chip" style="justify-content:center;background:${owned ? 'var(--lime-green)' : '#fff9ee'}">${owned ? 'OWNED' : 'LOCKED'}</span>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      </section>
+    const pills = `
+      <div class="subnav-pills">
+        <button class="subnav-pill ${state.clubFilter === 'all' ? 'is-active' : ''}" data-club-filter="all" type="button">ALL</button>
+        ${FICTIONAL_CLUBS.map((cl) => `<button class="subnav-pill ${state.clubFilter === cl.id ? 'is-active' : ''}" data-club-filter="${cl.id}" type="button">${cl.shortName}</button>`).join('')}
+      </div>
     `;
+    const grid = filtered
+      .map((card) => {
+        const owned = state.save.ownedCardIds.includes(card.id);
+        const club = CLUB_MAP[card.clubId];
+        return `
+          <div class="player-card ${owned ? '' : 'is-locked'}">
+            <div class="player-card-top"><span>${card.position}</span><span class="player-rating">${card.rating}</span></div>
+            <div class="kit-badge" style="background:${club.primaryColor};color:${club.secondaryColor}">#${card.number} ${club.shortName}</div>
+            <strong>${escapeHtml(card.name)}</strong>
+            <span style="font-size:12px">${owned ? 'OWNED' : 'LOCKED'}</span>
+          </div>
+        `;
+      })
+      .join('');
+    contentHtml = renderWin95Window(`CLUB_BINDER_${state.save.ownedCardIds.length}_${ALL_CARDS.length}.EXE`, `${pills}<div class="card-grid">${grid}</div>`);
   }
 
   els.main.innerHTML = `
-    <section class="panel">
-      <div class="section-head">
-        <h1 class="section-title">DRESSING ROOM & SQUAD</h1>
-        <span class="pixel-chip" style="background:var(--sky-blue)">${state.save.ownedCardIds.length} / ${ALL_CARDS.length} Cards</span>
-      </div>
-      <div class="subnav-pills" role="tablist">
-        <button class="subnav-pill ${state.cardsSubtab === 'strikers' ? 'is-active' : ''}" data-cards-tab="strikers" type="button" role="tab">PENALTY TAKER</button>
-        <button class="subnav-pill ${state.cardsSubtab === 'squad' ? 'is-active' : ''}" data-cards-tab="squad" type="button" role="tab">MY SQUAD (5)</button>
-        <button class="subnav-pill ${state.cardsSubtab === 'binder' ? 'is-active' : ''}" data-cards-tab="binder" type="button" role="tab">CLUB BINDER</button>
-      </div>
-    </section>
+    ${renderDSConsole(`<strong>DRESSING ROOM</strong><span>${state.save.ownedCardIds.length}/${ALL_CARDS.length} Fictional Cards</span>`, true)}
+    <div class="subnav-pills" role="tablist">
+      <button class="subnav-pill ${state.cardsSubtab === 'strikers' ? 'is-active' : ''}" data-cards-tab="strikers" type="button" role="tab">PENALTY TAKER</button>
+      <button class="subnav-pill ${state.cardsSubtab === 'squad' ? 'is-active' : ''}" data-cards-tab="squad" type="button" role="tab">MY SQUAD (5)</button>
+      <button class="subnav-pill ${state.cardsSubtab === 'binder' ? 'is-active' : ''}" data-cards-tab="binder" type="button" role="tab">CLUB BINDER</button>
+    </div>
     ${contentHtml}
   `;
+
+  mountCanvasIntoSlot();
 
   els.main.querySelectorAll('[data-cards-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1176,7 +1140,7 @@ function renderCards() {
       arcadeAudio.coin();
       state.save.activeStrikerId = btn.dataset.selectStriker;
       saveAndSync();
-      showToast('PENALTY TAKER SET', `${CARD_MAP[btn.dataset.selectStriker].name} will take your penalties.`);
+      showToast('STRIKER SET', `${CARD_MAP[btn.dataset.selectStriker].name} is now taking penalties.`);
       render();
     });
   });
@@ -1189,7 +1153,7 @@ function renderCards() {
         state.save.squadIds = state.save.squadIds.filter((x) => x !== id);
       } else {
         if (state.save.squadIds.length >= 5) {
-          showToast('SQUAD FULL', 'Remove a player before adding a new one.');
+          showToast('SQUAD FULL', 'Remove a player first.');
           return;
         }
         state.save.squadIds.push(id);
@@ -1217,7 +1181,7 @@ function renderCards() {
   });
 }
 
-/* ==================== MENU & PROFILE MODAL ==================== */
+/* ==================== CLUBHOUSE MODAL ==================== */
 function openMenuDialog(initialTab = 'pass') {
   arcadeAudio.click();
   state.modalTab = initialTab;
@@ -1226,122 +1190,80 @@ function openMenuDialog(initialTab = 'pass') {
 }
 
 function renderMenuDialog() {
-  els.dialogTitle.textContent = 'CLUBHOUSE';
+  els.dialogTitle.textContent = 'CLUBHOUSE.EXE';
   const tabsHtml = `
     <div class="subnav-pills" role="tablist">
-      <button class="subnav-pill ${state.modalTab === 'pass' ? 'is-active' : ''}" data-mtab="pass" type="button" role="tab" aria-selected="${state.modalTab === 'pass'}">PASS & BADGES</button>
-      <button class="subnav-pill ${state.modalTab === 'history' ? 'is-active' : ''}" data-mtab="history" type="button" role="tab" aria-selected="${state.modalTab === 'history'}">HISTORY</button>
-      <button class="subnav-pill ${state.modalTab === 'settings' ? 'is-active' : ''}" data-mtab="settings" type="button" role="tab" aria-selected="${state.modalTab === 'settings'}">SETTINGS</button>
-      <button class="subnav-pill ${state.modalTab === 'howto' ? 'is-active' : ''}" data-mtab="howto" type="button" role="tab" aria-selected="${state.modalTab === 'howto'}">HOW TO PLAY</button>
+      <button class="subnav-pill ${state.modalTab === 'pass' ? 'is-active' : ''}" data-mtab="pass" type="button" role="tab">PASS & BADGES</button>
+      <button class="subnav-pill ${state.modalTab === 'history' ? 'is-active' : ''}" data-mtab="history" type="button" role="tab">HISTORY</button>
+      <button class="subnav-pill ${state.modalTab === 'settings' ? 'is-active' : ''}" data-mtab="settings" type="button" role="tab">SETTINGS</button>
+      <button class="subnav-pill ${state.modalTab === 'howto' ? 'is-active' : ''}" data-mtab="howto" type="button" role="tab">HOW TO PLAY</button>
     </div>
   `;
 
   let innerHtml = '';
   if (state.modalTab === 'pass') {
     innerHtml = `
-      <div>
-        <div class="section-head">
-          <h3 class="section-title">SEASON TICKET · ${state.save.xp} XP</h3>
-          <span class="pixel-chip">${state.save.claimedSeasonLevels.length}/${SEASON_PASS_TIERS.length} Claimed</span>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          ${SEASON_PASS_TIERS.map((tier) => {
-            const reached = state.save.xp >= tier.xpRequired;
-            const claimed = state.save.claimedSeasonLevels.includes(tier.level);
-            return `
-              <div class="ach-row ${claimed ? 'is-done' : ''}">
-                <div>
-                  <strong>LVL ${tier.level} · ${escapeHtml(tier.label)}</strong>
-                  <div style="font-size:12px;color:var(--muted-ink)">Requires ${tier.xpRequired} XP</div>
-                </div>
-                <button class="btn ${reached && !claimed ? 'btn-lime' : ''}" data-claim-tier="${tier.level}" type="button" ${!reached || claimed ? 'disabled' : ''}>
-                  ${claimed ? 'CLAIMED' : reached ? 'CLAIM' : 'LOCKED'}
-                </button>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-
-      <div>
-        <div class="section-head">
-          <h3 class="section-title">ACHIEVEMENTS (${state.save.unlockedAchievements.length}/${ACHIEVEMENTS.length})</h3>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          ${ACHIEVEMENTS.map((ach) => {
-            const done = state.save.unlockedAchievements.includes(ach.id);
-            return `
-              <div class="ach-row ${done ? 'is-done' : ''}">
-                <div>
-                  <strong>${escapeHtml(ach.title)}</strong>
-                  <div style="font-size:12px;color:var(--muted-ink)">${escapeHtml(ach.description)}</div>
-                </div>
-                <span class="pixel-chip">
-                  ${done ? 'UNLOCKED' : `+${ach.rewardCoins} C`}
-                </span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
+      <div><strong>SEASON TICKET · ${state.save.xp} XP</strong></div>
+      ${SEASON_PASS_TIERS.map((tier) => {
+        const reached = state.save.xp >= tier.xpRequired;
+        const claimed = state.save.claimedSeasonLevels.includes(tier.level);
+        return `
+          <div class="ach-row ${claimed ? 'is-done' : ''}">
+            <div><strong>LVL ${tier.level} · ${escapeHtml(tier.label)}</strong><div style="font-size:12px">${tier.xpRequired} XP</div></div>
+            <button class="btn ${reached && !claimed ? 'btn-mint' : ''}" data-claim-tier="${tier.level}" type="button" ${!reached || claimed ? 'disabled' : ''}>
+              ${claimed ? 'CLAIMED' : reached ? 'CLAIM' : 'LOCKED'}
+            </button>
+          </div>
+        `;
+      }).join('')}
+      <div style="margin-top:6px"><strong>ACHIEVEMENTS (${state.save.unlockedAchievements.length}/${ACHIEVEMENTS.length})</strong></div>
+      ${ACHIEVEMENTS.map((ach) => {
+        const done = state.save.unlockedAchievements.includes(ach.id);
+        return `
+          <div class="ach-row ${done ? 'is-done' : ''}">
+            <div><strong>${escapeHtml(ach.title)}</strong><div style="font-size:12px">${escapeHtml(ach.description)}</div></div>
+            <span class="hello-badge">${done ? 'DONE' : `+${ach.rewardCoins}C`}</span>
+          </div>
+        `;
+      }).join('')}
     `;
   } else if (state.modalTab === 'history') {
-    if (!state.save.history.length) {
-      innerHtml = `<p class="muted-note">No completed matches yet. Play Today's Match or a Friend Challenge to record your first scorecard!</p>`;
-    } else {
-      innerHtml = state.save.history
-        .map(
-          (rec) => `
+    innerHtml = state.save.history.length
+      ? state.save.history
+          .map(
+            (rec) => `
           <div class="ach-row">
             <div>
-              <strong>${rec.mode === 'friend' ? `FRIEND ${rec.challengeCode}` : `DAILY #${getDailyMatchNumber(rec.dateKey)}`} (${rec.difficulty.toUpperCase()})</strong>
-              <div style="font-size:14px">${rec.tiers.map((t) => TIER_MAP[t].emoji).join('')} · ${rec.goals}/${rec.totalPrompts} Goals · ${rec.score} pts</div>
+              <strong>${rec.mode === 'friend' ? `FRIEND ${rec.challengeCode}` : `DAILY #${getDailyMatchNumber(rec.dateKey)}`}</strong>
+              <div style="font-size:13px">${rec.tiers.map((t) => TIER_MAP[t].emoji).join('')} · ${rec.goals}/${rec.totalPrompts} · ${rec.score} pts</div>
             </div>
             <button class="btn" data-copy-history="${rec.id}" type="button">SHARE</button>
           </div>
         `
-        )
-        .join('');
-    }
+          )
+          .join('')
+      : `<div class="tip-box">No completed matches yet. Hit START to play your first match!</div>`;
   } else if (state.modalTab === 'settings') {
     const s = state.save.settings;
     innerHtml = `
       <div class="setting-row">
-        <label for="manager-name-input">MANAGER NAME</label>
-        <input id="manager-name-input" class="neo-input" style="max-width:220px;min-height:42px" value="${escapeHtml(s.managerName)}" maxlength="16" />
+        <label for="manager-name-input">PLAYER NAME</label>
+        <input id="manager-name-input" class="pixel-input" style="max-width:200px" value="${escapeHtml(s.managerName)}" maxlength="16" />
       </div>
-      <div class="setting-row">
-        <label for="set-sound">ARCADE SOUND EFFECTS</label>
-        <input id="set-sound" type="checkbox" ${s.soundEnabled ? 'checked' : ''} />
-      </div>
-      <div class="setting-row">
-        <label for="set-typo">CHECK MY TYPOS (FUZZY MATCH)</label>
-        <input id="set-typo" type="checkbox" ${s.typoTolerance ? 'checked' : ''} />
-      </div>
-      <div class="setting-row">
-        <label for="set-lowpower">LOW-POWER MODE (CALMER PITCH)</label>
-        <input id="set-lowpower" type="checkbox" ${s.lowPowerMode ? 'checked' : ''} />
-      </div>
-      <div class="setting-row">
-        <label for="set-colorblind">COLORBLIND HIGH-CONTRAST TIERS</label>
-        <input id="set-colorblind" type="checkbox" ${s.colorblindMode ? 'checked' : ''} />
-      </div>
+      <div class="setting-row"><label for="set-sound">ARCADE SOUND EFFECTS</label><input id="set-sound" type="checkbox" ${s.soundEnabled ? 'checked' : ''} /></div>
+      <div class="setting-row"><label for="set-typo">CHECK MY TYPOS</label><input id="set-typo" type="checkbox" ${s.typoTolerance ? 'checked' : ''} /></div>
+      <div class="setting-row"><label for="set-lowpower">LOW-POWER MODE</label><input id="set-lowpower" type="checkbox" ${s.lowPowerMode ? 'checked' : ''} /></div>
+      <div class="setting-row"><label for="set-colorblind">COLORBLIND TIERS</label><input id="set-colorblind" type="checkbox" ${s.colorblindMode ? 'checked' : ''} /></div>
       <div class="code-row">
-        <button id="export-save-btn" class="btn btn-lime" type="button">COPY SAVE BACKUP</button>
-        <button id="reset-save-btn" class="btn btn-coral" type="button">RESET LOCAL SAVE</button>
+        <button id="export-save-btn" class="btn btn-mint" type="button">COPY SAVE</button>
+        <button id="reset-save-btn" class="btn btn-pink" type="button">RESET SAVE</button>
       </div>
     `;
   } else {
     innerHtml = `
-      <div class="tip-box">
-        <strong>1. Rare answers win big.</strong> Common answers score a SIDE-FOOT (100 pts), while obscure answers chip a PANENKA or bend into the UPPER 90! (850 pts + bonus coins).
-      </div>
-      <div class="tip-box">
-        <strong>2. Play privately with friends.</strong> Today's Daily Match gives everyone the exact same 7 prompts. Or click <strong>Friend Challenge</strong> to generate a private seed code (like U9N-4K2X) and compare scorecards in your group chat.
-      </div>
-      <div class="tip-box">
-        <strong>3. Collect fictional parody strikers.</strong> Earn coins from matches, daily spins, and badges to open packs, unlock parody legends like Leo Messini or Cris Ronaldi, and watch them take your penalties on the pitch.
-      </div>
+      <div class="tip-box"><strong>1. Rare answers win big.</strong> Common answers score SIDE-FOOT (100 pts); obscure answers trigger a slow-mo PANENKA or UPPER 90! curler (850 pts).</div>
+      <div class="tip-box"><strong>2. 1,000+ non-repeating prompts.</strong> Unlimited Run and Friend Challenges draw from over 1,000 verified football combinations.</div>
+      <div class="tip-box"><strong>3. Collect parody strikers.</strong> Open packs with earned coins to unlock fictional legends and watch them shoot inside the Nintendo DS screen.</div>
     `;
   }
 
@@ -1377,12 +1299,12 @@ function renderMenuDialog() {
   els.dialogBody.querySelectorAll('[data-copy-history]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rec = state.save.history.find((h) => h.id === btn.dataset.copyHistory);
-      if (rec) copyText(buildShareText(rec), 'Scorecard copied to clipboard!');
+      if (rec) copyText(buildShareText(rec), 'Scorecard copied!');
     });
   });
 
   document.getElementById('manager-name-input')?.addEventListener('input', (e) => {
-    state.save.settings.managerName = e.target.value.trim().toUpperCase() || 'GAFFER';
+    state.save.settings.managerName = e.target.value.trim().toUpperCase() || 'PLAYER 01';
     saveAndSync();
   });
   document.getElementById('set-sound')?.addEventListener('change', (e) => {
@@ -1402,52 +1324,54 @@ function renderMenuDialog() {
     saveAndSync();
   });
   document.getElementById('export-save-btn')?.addEventListener('click', () => {
-    copyText(JSON.stringify(state.save), 'Local save JSON copied to clipboard.');
+    copyText(JSON.stringify(state.save), 'Save JSON copied to clipboard.');
   });
   document.getElementById('reset-save-btn')?.addEventListener('click', () => {
     state.save = createInitialSave();
     state.match = null;
     saveAndSync();
-    showToast('SAVE RESET', 'Your local club progress has been reset.');
+    showToast('SAVE RESET', 'Local progress cleared.');
     els.dialog.close();
     render();
   });
 }
 
+function bindMarqueeToggles() {
+  els.main.querySelectorAll('[data-toggle-marquee]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.marqueePaused = !state.marqueePaused;
+      els.main.querySelectorAll('.marquee-track').forEach((t) => t.classList.toggle('is-paused', state.marqueePaused));
+      els.main.querySelectorAll('[data-toggle-marquee]').forEach((b) => {
+        b.textContent = state.marqueePaused ? 'PLAY' : 'PAUSE';
+        b.setAttribute('aria-pressed', String(state.marqueePaused));
+      });
+    });
+  });
+}
+
 function render() {
-  if (state.tab === 'shop') {
-    renderShop();
-  } else if (state.tab === 'cards') {
-    renderCards();
-  } else if (state.match) {
-    renderActiveMatch();
-  } else {
-    renderPlayHome();
-  }
+  if (state.tab === 'shop') renderShop();
+  else if (state.tab === 'cards') renderCards();
+  else if (state.match) renderActiveMatch();
+  else renderPlayHome();
 }
 
 /* ==================== GLOBAL BINDINGS ==================== */
-els.navTabs.forEach((btn) => {
-  btn.addEventListener('click', () => setTab(btn.dataset.tab));
-});
-
+els.navTabs.forEach((btn) => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
 els.brandBtn.addEventListener('click', () => {
   stopMatchTimer();
   state.match = null;
   setTab('play');
 });
-
 els.coinsPill.addEventListener('click', () => {
   state.shopSubtab = 'packs';
   setTab('shop');
 });
-
 els.soundToggle.addEventListener('click', () => {
   state.save.settings.soundEnabled = !state.save.settings.soundEnabled;
   saveAndSync();
   if (state.save.settings.soundEnabled) arcadeAudio.click();
 });
-
 els.menuBtn.addEventListener('click', () => openMenuDialog('pass'));
 els.dialogClose.addEventListener('click', () => els.dialog.close());
 

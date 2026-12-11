@@ -3,90 +3,87 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GOAL RUSH · Your Matchday Football Trivia</title>
+    <title>GOAL RUSH 2026 · Retro Football Trivia Arcade</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Syne:wght@700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./css/styles.css?v=2" />
+    <link rel="stylesheet" href="./css/styles.css?v=6" />
   </head>
   <body>
+    <div class="sky-backdrop" aria-hidden="true">
+      <div class="pixel-stars"></div>
+      <div class="pixel-cloud cloud-1"></div>
+      <div class="pixel-cloud cloud-2"></div>
+      <div class="pixel-cloud cloud-3"></div>
+    </div>
+
     <div id="app" class="app-shell">
-      <header class="topbar" role="banner">
-        <div class="topbar-left">
-          <button id="brand-btn" class="brand-pill" type="button" aria-label="Go to Goal Rush home">
-            <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
-            <span class="brand-word">GOAL RUSH</span>
+      <!-- 1. TOP GAME HUD BAR -->
+      <header class="hud-topbar" role="banner">
+        <div class="hud-left">
+          <button id="brand-btn" class="hud-xp-btn" type="button" aria-label="Go to Goal Rush home">
+            <span id="hud-xp-text">XP: GOAL RUSH LVL 01</span>
           </button>
-          <span id="daily-badge" class="streak-pill">
-            <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-            <span id="daily-badge-text">MATCH #1</span>
-          </span>
+          <span id="daily-badge" class="hud-match-chip">MATCH #1</span>
         </div>
 
-        <div class="topbar-right">
-          <button id="coins-pill" class="coin-pill" type="button" aria-label="Open Pack Shop">
-            <span class="material-symbols-outlined" aria-hidden="true">monetization_on</span>
+        <div class="hud-right">
+          <div class="hud-health-wrap" aria-label="Season XP progress">
+            <span class="pixel-heart" aria-hidden="true">♥</span>
+            <div class="hud-bar-track">
+              <div id="hud-xp-fill" class="hud-bar-fill" style="width: 15%"></div>
+            </div>
+          </div>
+
+          <button id="coins-pill" class="hud-coin-btn" type="button" aria-label="Open Pack Shop">
+            <span class="coin-glyph" aria-hidden="true">●</span>
             <span id="coins-count">300</span>
           </button>
-          <button id="sound-toggle" class="pill-btn" type="button" aria-label="Toggle arcade sound" aria-pressed="true">
-            <span id="sound-icon" class="material-symbols-outlined" aria-hidden="true">volume_up</span>
-            <span id="sound-label">SFX</span>
+
+          <button id="sound-toggle" class="hud-mini-btn" type="button" aria-label="Toggle arcade sound" aria-pressed="true">
+            <span id="sound-label">SFX ON</span>
           </button>
-          <button id="menu-btn" class="avatar-btn" type="button" aria-label="Open Clubhouse menu and settings">
-            <span class="material-symbols-outlined" aria-hidden="true">person</span>
+
+          <button id="menu-btn" class="hud-player-btn" type="button" aria-label="Open Clubhouse menu and settings">
+            <span id="hud-player-name">PLAYER 01</span>
           </button>
         </div>
       </header>
 
-      <section id="pitch-stage-wrap" class="pitch-stage-wrap" aria-label="Live penalty shootout pitch">
-        <div class="pitch-stage-card">
-          <canvas id="stadium-canvas" aria-hidden="true"></canvas>
-          <div id="pitch-stage-caption" class="pitch-caption-pill">
-            <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
-            <span id="pitch-striker-label">Alex Striker #9 · Redford Athletic</span>
-          </div>
-        </div>
-      </section>
+      <!-- Persistent canvas host moved into Nintendo DS screen slot -->
+      <div id="canvas-pool" hidden>
+        <canvas id="stadium-canvas" aria-hidden="true"></canvas>
+      </div>
 
       <main id="main-content" class="main-stage" tabindex="-1"></main>
 
-      <nav class="floating-dock-wrap" aria-label="Primary navigation">
-        <div class="floating-dock">
-          <button class="dock-tab" data-tab="shop" type="button">
-            <span class="material-symbols-outlined" aria-hidden="true">shopping_bag</span>
-            <span>SHOP</span>
-          </button>
-          <button class="dock-tab is-active" data-tab="play" type="button">
-            <span class="material-symbols-outlined" aria-hidden="true">sports_soccer</span>
-            <span>PLAY</span>
-          </button>
-          <button class="dock-tab" data-tab="cards" type="button">
-            <span class="material-symbols-outlined" aria-hidden="true">groups</span>
-            <span>SQUAD</span>
-          </button>
+      <!-- Compact Mobile/Desktop Bottom Arcade Dock -->
+      <nav class="arcade-dock-wrap" aria-label="Primary navigation">
+        <div class="arcade-dock">
+          <button class="dock-tab" data-tab="shop" type="button">SHOP</button>
+          <button class="dock-tab is-active" data-tab="play" type="button">PLAY</button>
+          <button class="dock-tab" data-tab="cards" type="button">SQUAD</button>
         </div>
       </nav>
     </div>
 
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-    <dialog id="modal-dialog" class="neo-dialog" aria-modal="true">
-      <div class="dialog-header">
-        <h2 id="dialog-title" class="dialog-title">CLUBHOUSE</h2>
-        <button id="dialog-close" class="pill-btn" type="button" aria-label="Close modal">
-          <span class="material-symbols-outlined" aria-hidden="true">close</span>
-        </button>
+    <dialog id="modal-dialog" class="win95-dialog" aria-modal="true">
+      <div class="win95-titlebar">
+        <h2 id="dialog-title" class="win95-title">CLUBHOUSE.EXE</h2>
+        <div class="win95-controls">
+          <span class="win95-ctrl" aria-hidden="true">_</span>
+          <span class="win95-ctrl" aria-hidden="true">□</span>
+          <button id="dialog-close" class="win95-ctrl win95-close" type="button" aria-label="Close dialog">X</button>
+        </div>
       </div>
       <div id="dialog-body" class="dialog-body"></div>
     </dialog>
 
-    <script type="module" src="./js/app.js?v=5"></script>
+    <script type="module" src="./js/app.js?v=6"></script>
   </body>
 </html>

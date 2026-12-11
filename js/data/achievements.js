@@ -1,0 +1,33 @@
+export const ACHIEVEMENTS = [
+  { id: 'first-goal', title: 'OFF THE MARK', description: 'Score your first goal in any mode.', tier: 'bronze', rewardCoins: 100, check: (s) => s.stats.totalGoals >= 1 },
+  { id: 'first-match', title: 'FULL TIME', description: 'Complete your first 7-prompt match.', tier: 'bronze', rewardCoins: 150, check: (s) => s.stats.totalMatches >= 1 },
+  { id: 'first-upper90', title: 'POSTAGE STAMP', description: 'Land your very first UPPER 90! finish.', tier: 'silver', rewardCoins: 250, check: (s) => s.stats.totalUpper90 >= 1 },
+  { id: 'five-upper90', title: 'TOP CORNER SPECIALIST', description: 'Score 5 UPPER 90! finishes across all matches.', tier: 'gold', rewardCoins: 500, check: (s) => s.stats.totalUpper90 >= 5 },
+  { id: 'rabona-club', title: 'FLAIR FINISHER', description: 'Score 3 RABONA finishes.', tier: 'silver', rewardCoins: 250, check: (s) => s.stats.totalRabona >= 3 },
+  { id: 'ten-goals', title: 'DOUBLE FIGURES', description: 'Score 10 total goals.', tier: 'bronze', rewardCoins: 150, check: (s) => s.stats.totalGoals >= 10 },
+  { id: 'fifty-goals', title: 'GOLDEN BOOT', description: 'Score 50 total goals.', tier: 'gold', rewardCoins: 600, check: (s) => s.stats.totalGoals >= 50 },
+  { id: 'unlimited-5', title: 'ON FIRE', description: 'Reach a streak of 5 in Unlimited mode.', tier: 'silver', rewardCoins: 250, check: (s) => s.stats.bestUnlimitedStreak >= 5 },
+  { id: 'unlimited-12', title: 'UNSTOPPABLE', description: 'Reach a streak of 12 in Unlimited mode.', tier: 'gold', rewardCoins: 600, check: (s) => s.stats.bestUnlimitedStreak >= 12 },
+  { id: 'daily-streak-3', title: 'MATCHDAY REGULAR', description: 'Play Daily Match 3 days in a row.', tier: 'silver', rewardCoins: 300, check: (s) => s.stats.currentDailyStreak >= 3 },
+  { id: 'first-pack', title: 'FOIL RIPPER', description: 'Open your first player pack in the Shop.', tier: 'bronze', rewardCoins: 100, check: (s) => s.stats.packsOpened >= 1 },
+  { id: 'ten-packs', title: 'CARD COLLECTOR', description: 'Open 10 player packs.', tier: 'silver', rewardCoins: 350, check: (s) => s.stats.packsOpened >= 10 },
+  { id: 'collect-10', title: 'FIRST TEAM', description: 'Collect 10 unique player cards.', tier: 'silver', rewardCoins: 300, check: (s) => s.ownedCardIds.length >= 10 },
+  { id: 'collect-25', title: 'DEEP SQUAD', description: 'Collect 25 unique player cards.', tier: 'gold', rewardCoins: 700, check: (s) => s.ownedCardIds.length >= 25 },
+  { id: 'own-legend', title: 'ICONIC SIGNING', description: 'Unlock your first Legend Striker card.', tier: 'legend', rewardCoins: 800, check: (s) => s.ownedCardIds.some((id) => id.startsWith('leg-')) },
+  { id: 'first-spin', title: 'LUCKY WHEEL', description: 'Spin the Daily Free Wheel.', tier: 'bronze', rewardCoins: 100, check: (s) => s.stats.spinsUsed >= 1 },
+  { id: 'full-squad', title: 'TACTICAL BOSS', description: 'Fill all 5 slots in your My Squad showcase.', tier: 'bronze', rewardCoins: 150, check: (s) => s.squadIds.length >= 5 },
+  { id: 'clean-sweep', title: 'PERFECT SEVEN', description: 'Score 7/7 goals in a single Daily or Friend match.', tier: 'gold', rewardCoins: 500, check: (s) => s.history.some((m) => m.totalPrompts === 7 && m.goals === 7) },
+];
+
+export const SEASON_PASS_TIERS = [
+  { level: 1, xpRequired: 100, label: '150 Coins', coins: 150 },
+  { level: 2, xpRequired: 250, label: 'Bronze Pack', freePack: 'bronze' },
+  { level: 3, xpRequired: 450, label: '250 Coins', coins: 250 },
+  { level: 4, xpRequired: 700, label: 'Silver Pack', freePack: 'silver' },
+  { level: 5, xpRequired: 1000, label: '400 Coins', coins: 400 },
+  { level: 6, xpRequired: 1350, label: 'Silver Pack', freePack: 'silver' },
+  { level: 7, xpRequired: 1750, label: '600 Coins', coins: 600 },
+  { level: 8, xpRequired: 2200, label: 'Gold Pack', freePack: 'gold' },
+  { level: 9, xpRequired: 2700, label: '850 Coins', coins: 850 },
+  { level: 10, xpRequired: 3300, label: 'Legend Pack', freePack: 'legend' },
+];
